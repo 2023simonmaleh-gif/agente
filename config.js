@@ -1,1 +1,1 @@
-const WEBHOOK_URL = "https://hook.eu1.make.com/63vj9xpypso507puus9zalircezwb2i4";
+https://hook.eu1.make.com/stf5v7q4jxbzo1ym1fonbkyx4004cwga
