@@ -13,8 +13,10 @@ const ESPERA_ENTRE_ENVIOS = 1500;
 let enviando = false;
 let ultimoEnvio = 0;
 
-// Generar o recuperar sessionId único de manera segura
+// Generar o recuperar sessionId único e historial local de manera segura
 let sessionId;
+let historialChat = [];
+
 try {
   sessionId = localStorage.getItem("chat_session_id");
   if (!sessionId) {
@@ -23,8 +25,28 @@ try {
       : 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
     localStorage.setItem("chat_session_id", sessionId);
   }
+
+  const historialGuardado = localStorage.getItem("chat_historial");
+  if (historialGuardado) {
+    historialChat = JSON.parse(historialGuardado);
+  }
 } catch (e) {
   sessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  historialChat = [];
+}
+
+// Guarda el intercambio en localStorage para enviarlo actualizado en el próximo mensaje
+function guardarEnHistorial(rol, texto) {
+  historialChat.push(`${rol}: ${texto}`);
+  // Limita a los últimos 10 mensajes para no sobrecargar el payload
+  if (historialChat.length > 10) {
+    historialChat = historialChat.slice(-10);
+  }
+  try {
+    localStorage.setItem("chat_historial", JSON.stringify(historialChat));
+  } catch (e) {
+    console.warn("No se pudo guardar el historial localmente:", e);
+  }
 }
 
 // Actualiza el contador de caracteres y valida el límite de 500
@@ -208,6 +230,9 @@ formulario.addEventListener("submit", async (evento) => {
     TIEMPO_LIMITE
   );
 
+  // Formatea el historial acumulado hasta este momento para enviarlo a Make
+  const historialTexto = historialChat.join(" | ");
+
   try {
     const respuestaHTTP = await fetch(WEBHOOK_URL, {
       method: "POST",
@@ -217,7 +242,8 @@ formulario.addEventListener("submit", async (evento) => {
       body: JSON.stringify({
         sessionId,
         mensaje: consulta,
-        fecha: new Date().toISOString()
+        fecha: new Date().toISOString(),
+        historial: historialTexto
       }),
       signal: controlador.signal
     });
@@ -228,6 +254,10 @@ formulario.addEventListener("submit", async (evento) => {
 
     const contenidoBruto = await respuestaHTTP.text();
     const respuestaProcesada = procesarRespuestaMake(contenidoBruto);
+
+    // Guardamos tanto la consulta del usuario como la respuesta recibida para el próximo turno
+    guardarEnHistorial("Usuario", consulta);
+    guardarEnHistorial("Asistente", respuestaProcesada);
 
     indicador.remove();
     agregarMensaje(respuestaProcesada, "agent");
